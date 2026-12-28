@@ -1,0 +1,14 @@
+node_modules
+.next
+.git
+.env
+.env.*
+!.env.example
+.pgdata
+.pgtools
+.pgsock
+backups
+coverage
+*.log
+*.zip
+*.bundle

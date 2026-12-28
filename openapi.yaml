@@ -1,0 +1,362 @@
+openapi: 3.1.0
+info:
+  title: دستیار من — API داخلی
+  version: 1.0.0
+  description: |
+    APIهای داخلی وب‌اپلیکیشن «دستیار من». همهٔ مسیرها JSON برمی‌گردانند و
+    خطاهای کاربرپسند فارسی در فیلد `error` قرار می‌گیرند.
+    احراز هویت با کوکی نشست `da_session` (HttpOnly) انجام می‌شود.
+servers:
+  - url: /
+tags:
+  - name: setup
+  - name: auth
+  - name: conversations
+  - name: admin
+  - name: system
+
+paths:
+  /api/setup:
+    get:
+      tags: [setup]
+      summary: وضعیت راه‌اندازی و پیش‌نیازها
+      responses:
+        "200":
+          description: وضعیت جاری
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SystemStatus" }
+    post:
+      tags: [setup]
+      summary: اجرای یکی از اقدامات راه‌اندازی
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action]
+              properties:
+                action:
+                  type: string
+                  enum: [create-admin, save-ai, test-ai, save-bale, test-bale, activate, status]
+                data: { type: object }
+      responses:
+        "200":
+          description: نتیجهٔ اقدام
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+
+  /api/auth:
+    get:
+      tags: [auth]
+      summary: کاربر جاری نشست
+      responses:
+        "200":
+          description: کاربر (یا null)
+    post:
+      tags: [auth]
+      summary: ورود، ثبت‌نام یا خروج
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action]
+              properties:
+                action: { type: string, enum: [login, register, logout] }
+                name: { type: string }
+                email: { type: string, format: email }
+                password: { type: string, format: password }
+      responses:
+        "200": { description: موفق }
+        "401": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/Error" }
+    delete:
+      tags: [auth]
+      summary: خروج امن
+      responses:
+        "200": { description: موفق }
+
+  /api/conversations:
+    get:
+      tags: [conversations]
+      summary: فهرست گفتگوهای کاربر جاری
+      responses:
+        "200":
+          description: فهرست گفتگوها
+        "401": { $ref: "#/components/responses/Error" }
+    post:
+      tags: [conversations]
+      summary: ساخت گفتگوی تازه
+      responses:
+        "201": { description: گفتگو ساخته شد }
+
+  /api/conversations/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      tags: [conversations]
+      summary: دریافت یک گفتگو
+      responses:
+        "200": { description: گفتگو }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+    patch:
+      tags: [conversations]
+      summary: تغییر نام گفتگو
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title]
+              properties: { title: { type: string, maxLength: 120 } }
+      responses:
+        "200": { description: به‌روز شد }
+    delete:
+      tags: [conversations]
+      summary: حذف گفتگو و پیام‌هایش
+      responses:
+        "200": { description: حذف شد }
+
+  /api/conversations/{id}/messages:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      tags: [conversations]
+      summary: صفحه‌بندی پیام‌ها
+      parameters:
+        - { name: limit, in: query, schema: { type: integer, default: 50, maximum: 100 } }
+        - { name: before, in: query, description: شناسهٔ زمانی آخرین پیام صفحهٔ قبل, schema: { type: string, format: date-time } }
+      responses:
+        "200": { description: پیام‌ها }
+    post:
+      tags: [conversations]
+      summary: ارسال پیام و دریافت پاسخ
+      description: |
+        با `stream=true` پاسخ به‌صورت `text/event-stream` با رویدادهای
+        `user_message`, `status`, `delta`, `done`, `error` ارسال می‌شود.
+        با `regenerate=true` پاسخ آخر دوباره ساخته می‌شود بدون افزودن پیام کاربر.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                content: { type: string, maxLength: 8000 }
+                stream: { type: boolean }
+                regenerate: { type: boolean }
+      responses:
+        "200": { description: پاسخ (JSON یا SSE) }
+        "429": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
+
+  /api/admin/settings:
+    get:
+      tags: [admin]
+      summary: خواندن تنظیمات (بدون Secret)
+      responses:
+        "200": { description: تنظیمات }
+        "403": { $ref: "#/components/responses/Error" }
+    patch:
+      tags: [admin]
+      summary: به‌روزرسانی تنظیمات برنامه، AI یا بله
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                app: { type: object }
+                ai:
+                  type: object
+                  description: apiKey خالی یعنی حفظ مقدار قبلی
+                bale: { type: object }
+      responses:
+        "200": { description: ذخیره شد }
+
+  /api/admin/users:
+    get:
+      tags: [admin]
+      summary: فهرست کاربران
+      responses:
+        "200": { description: کاربران }
+    post:
+      tags: [admin]
+      summary: ساخت کاربر
+      responses:
+        "201": { description: ساخته شد }
+        "409": { $ref: "#/components/responses/Error" }
+    patch:
+      tags: [admin]
+      summary: تغییر نقش، وضعیت یا رمز
+      responses:
+        "200": { description: به‌روز شد }
+    delete:
+      tags: [admin]
+      summary: حذف کاربر (پیش‌فرض: خود کاربر)
+      parameters:
+        - { name: id, in: query, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: حذف شد }
+
+  /api/admin/jobs:
+    get:
+      tags: [admin]
+      summary: فهرست شغل‌ها، صف خروجی و آمار
+      responses:
+        "200": { description: داده‌ها }
+    post:
+      tags: [admin]
+      summary: تلاش مجدد شغل
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                action: { type: string, enum: [retry, retry-all] }
+                id: { type: string, format: uuid }
+      responses:
+        "200": { description: در صف قرار گرفت }
+
+  /api/admin/bale:
+    get:
+      tags: [admin]
+      summary: وضعیت زندهٔ وب‌هوک و هویت بازو
+      responses:
+        "200": { description: وضعیت }
+    post:
+      tags: [admin]
+      summary: عملیات وب‌هوک و آزمایش توکن
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                action: { type: string, enum: [register-webhook, delete-webhook, webhook-info, test-token] }
+      responses:
+        "200": { description: نتیجه }
+        "400": { $ref: "#/components/responses/Error" }
+
+  /api/admin/audit:
+    get:
+      tags: [admin]
+      summary: گزارش تغییرات (بدون Secret)
+      parameters:
+        - { name: limit, in: query, schema: { type: integer, default: 100, maximum: 300 } }
+      responses:
+        "200": { description: رویدادها }
+
+  /api/health:
+    get:
+      tags: [system]
+      summary: liveness همهٔ اجزا
+      responses:
+        "200": { description: سالم }
+        "503": { description: ناسالم }
+
+  /api/ready:
+    get:
+      tags: [system]
+      summary: readiness سیستم
+      responses:
+        "200": { description: آماده }
+        "503": { description: آماده نیست }
+
+  /api/bale/webhook/{secret}:
+    post:
+      tags: [system]
+      summary: دریافت Update از سرور بله
+      description: |
+        فقط با Secret معتبر (۲۵۶ بیتی) پاسخ 200 می‌دهد؛ در غیر این صورت 404.
+        پاسخ سریع است و پردازش به Worker منتقل می‌شود.
+      parameters:
+        - name: secret
+          in: path
+          required: true
+          schema: { type: string, minLength: 64, maxLength: 64 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/BaleUpdate" }
+      responses:
+        "200": { description: پذیرفته شد }
+        "404": { description: نامعتبر }
+
+components:
+  responses:
+    Error:
+      description: خطا
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error: { type: string, description: پیام فارسی قابل نمایش به کاربر }
+        code: { type: string }
+        requestId: { type: string }
+
+    SystemStatus:
+      type: object
+      properties:
+        status: { type: string, enum: [PENDING, READY, DEGRADED] }
+        adminExists: { type: boolean }
+        prerequisites:
+          type: object
+          properties:
+            database: { type: object }
+            redis: { type: object }
+            worker: { type: object }
+            baseUrl: { type: object }
+            https: { type: object }
+        ai:
+          type: object
+          properties:
+            configured: { type: boolean }
+            model: { type: string, nullable: true }
+            apiKeyMasked: { type: string, nullable: true }
+        bale:
+          type: object
+          properties:
+            configured: { type: boolean }
+            botUsername: { type: string, nullable: true }
+            mode: { type: string, enum: [webhook, polling] }
+        webhook:
+          type: object
+          properties:
+            state: { type: string, enum: [active, failed, not_applicable] }
+            url: { type: string, nullable: true, description: ماسک‌شده }
+
+    BaleUpdate:
+      type: object
+      required: [update_id]
+      properties:
+        update_id: { type: integer, format: int64 }
+        message:
+          type: object
+          properties:
+            message_id: { type: integer }
+            text: { type: string }
+            chat:
+              type: object
+              properties:
+                id: { type: integer, format: int64 }
+                type: { type: string }
+            from: { type: object }
