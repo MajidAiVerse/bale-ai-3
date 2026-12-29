@@ -1,0 +1,52 @@
+name: CI
+
+on:
+  push:
+    branches: [MAIN, DEVELOP, main]
+  pull_request:
+
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: app_db
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready --health-interval 10s --health-timeout 5s
+          --health-retries 5
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/app_db
+      APP_ENCRYPTION_KEY: Y2ktc2l4dGVlbi1ieXRlcy1mb3ItY2ktb25seQ==
+      APP_BASE_URL: https://stage.example.invalid
+      BALE_TEST_BASE_URL: http://127.0.0.1:9099
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Lint
+        run: npm run lint
+      - name: Typecheck
+        run: npx next typegen && npx tsc --noEmit --pretty false
+      - name: Unit & integration tests
+        run: npx vitest run
+      - name: Apply schema
+        run: npx drizzle-kit push
+      - name: Build
+        run: npm run build
+      - name: Operational smoke (fake AI and Bale)
+        run: |
+          npm run worker > /tmp/worker.log 2>&1 &
+          npm run start -- -H 127.0.0.1 -p 3000 > /tmp/web.log 2>&1 &
+          for i in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:3000/api/health | grep -q '"worker":{"ok":true'; then break; fi
+            sleep 1
+          done
+          npm run smoke

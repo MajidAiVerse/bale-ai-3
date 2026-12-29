@@ -1,0 +1,25 @@
+node_modules/
+.next/
+out/
+backups/
+*.log
+.DS_Store
+
+# هرگز Secret واقعی را وارد Git نکنید
+.env
+.env.*
+!.env.example
+
+# گزارش‌ها
+coverage/
+playwright-report/
+test-results/
+
+# محیط پیش‌نمایش محلی (Arena) — هرگز وارد Git نشوند
+.pgdata/
+.pgtools/
+.pgsock/
+*.zip
+
+# TypeScript build metadata
+*.tsbuildinfo

@@ -1,0 +1,234 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-sans: "Vazirmatn", ui-sans-serif, system-ui, sans-serif;
+
+  --color-paper: #f6f1e7;
+  --color-paper-2: #efe8da;
+  --color-paper-3: #e6ddcb;
+  --color-ink: #17130e;
+  --color-ink-2: #3a322a;
+  --color-stone: #8c8478;
+  --color-turq: #0e7c7b;
+  --color-turq-dark: #0a5c5b;
+  --color-turq-light: #14a3a1;
+  --color-saffron: #c97a0e;
+  --color-pom: #9b2226;
+  --color-kiln: #131110;
+  --color-kiln-2: #1c1917;
+  --color-kiln-3: #2a2523;
+  --color-cream: #efe8db;
+
+  --radius-card: 14px;
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    background-color: var(--color-paper);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    font-weight: 300;
+    line-height: 1.9;
+    font-feature-settings: "ss01";
+  }
+  .dark body {
+    background-color: var(--color-kiln);
+    color: var(--color-cream);
+  }
+  h1,
+  h2,
+  h3 {
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    line-height: 1.35;
+  }
+  ::selection {
+    background: var(--color-turq);
+    color: white;
+  }
+  input,
+  textarea,
+  select,
+  button {
+    font-family: inherit;
+  }
+  *:focus-visible {
+    outline: 2px solid var(--color-turq);
+    outline-offset: 2px;
+  }
+}
+
+@layer components {
+  /* Hairline eight-point star (shamseh) tessellation — the one borrowed
+     characteristic from Safavid kashi-kari tilework. */
+  .shamseh {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='72' height='72' viewBox='0 0 72 72'%3E%3Cg fill='none' stroke='%2317130e' stroke-width='1'%3E%3Crect x='18' y='18' width='36' height='36'/%3E%3Crect x='18' y='18' width='36' height='36' transform='rotate(45 36 36)'/%3E%3C/g%3E%3C/svg%3E");
+    background-size: 72px 72px;
+    opacity: 0.05;
+  }
+  .dark .shamseh {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='72' height='72' viewBox='0 0 72 72'%3E%3Cg fill='none' stroke='%23efe8db' stroke-width='1'%3E%3Crect x='18' y='18' width='36' height='36'/%3E%3Crect x='18' y='18' width='36' height='36' transform='rotate(45 36 36)'/%3E%3C/g%3E%3C/svg%3E");
+  }
+
+  .micro {
+    font-size: 11px;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    font-weight: 600;
+    line-height: 1.6;
+  }
+
+  .tnum {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .card {
+    background: #fffdf8;
+    border: 1px solid color-mix(in srgb, var(--color-ink) 12%, transparent);
+    border-radius: var(--radius-card);
+  }
+  .dark .card {
+    background: var(--color-kiln-2);
+    border-color: color-mix(in srgb, var(--color-cream) 14%, transparent);
+  }
+
+  .field {
+    width: 100%;
+    background: #fffdf8;
+    border: 1px solid color-mix(in srgb, var(--color-ink) 16%, transparent);
+    border-radius: 10px;
+    padding: 0.6rem 0.85rem;
+    font-size: 14px;
+    font-weight: 400;
+    transition: border-color 0.18s ease, box-shadow 0.18s ease;
+  }
+  .field::placeholder {
+    color: var(--color-stone);
+  }
+  .field:focus {
+    border-color: var(--color-turq);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-turq) 18%, transparent);
+    outline: none;
+  }
+  .dark .field {
+    background: var(--color-kiln-3);
+    border-color: color-mix(in srgb, var(--color-cream) 16%, transparent);
+    color: var(--color-cream);
+  }
+
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    border-radius: 10px;
+    padding: 0.55rem 1.1rem;
+    font-size: 14px;
+    font-weight: 600;
+    transition: transform 0.12s ease, background-color 0.18s ease, opacity 0.18s ease;
+    cursor: pointer;
+  }
+  .btn:active {
+    transform: translateY(1px);
+  }
+  .btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+  .btn-primary {
+    background: var(--color-turq);
+    color: #fff;
+  }
+  .btn-primary:hover:not(:disabled) {
+    background: var(--color-turq-dark);
+  }
+  .btn-ghost {
+    background: transparent;
+    border: 1px solid color-mix(in srgb, var(--color-ink) 22%, transparent);
+    color: inherit;
+  }
+  .btn-ghost:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--color-ink) 6%, transparent);
+  }
+  .dark .btn-ghost {
+    border-color: color-mix(in srgb, var(--color-cream) 24%, transparent);
+  }
+  .btn-danger {
+    background: var(--color-pom);
+    color: #fff;
+  }
+}
+
+@layer utilities {
+  .rise {
+    animation: rise 0.34s cubic-bezier(0.2, 0.7, 0.3, 1) both;
+  }
+  .ignite {
+    animation: ignite 0.24s ease-out both;
+  }
+  .sweep {
+    animation: sweep 1.4s ease-in-out infinite;
+  }
+  .caret::after {
+    content: "▍";
+    animation: blink 1s steps(1) infinite;
+    color: var(--color-turq);
+  }
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes ignite {
+  from {
+    opacity: 0.2;
+    transform: scale(0.7);
+    filter: brightness(2);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+    filter: none;
+  }
+}
+@keyframes blink {
+  50% {
+    opacity: 0;
+  }
+}
+@keyframes sweep {
+  0% {
+    transform: translateX(120%);
+  }
+  100% {
+    transform: translateX(-120%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+}
+
+/* Scrollbars that match the material */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--color-ink) 30%, transparent) transparent;
+}
