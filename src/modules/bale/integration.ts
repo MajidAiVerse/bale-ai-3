@@ -33,7 +33,7 @@ export async function nextPollOffset(): Promise<number> {
   return max ? Number(max) + 1 : 0;
 }
 
-import { bridgeConfigured, bridgeClient, BridgeRejected } from "@/modules/bale/teammanager-bridge";
+import { bridgeConfigured, bridgeClient, BridgeRejected, BridgeChallengeAccepted } from "@/modules/bale/teammanager-bridge";
 export interface InboundResult {
   accepted: boolean;
   conversationId?: string;
@@ -97,7 +97,7 @@ export async function ingestUpdate(update: BaleUpdate): Promise<InboundResult> {
     await client.query(
       `insert into job_records (type, payload, conversation_id)
        values ('bale.inbound', $1::jsonb, $2)`,
-      [JSON.stringify({ conversationId, chatId, messageId, source, transport: teammanager ? "teammanager" : "native", userId:msg.from?.id, updateId:update.update_id }), conversationId],
+      [JSON.stringify({ conversationId, chatId, messageId, source, transport: teammanager ? "teammanager" : "native", userId:msg.from?.id, updateId:update.update_id, messageDate:msg.date }), conversationId],
     );
     await client.query("commit");
     return { accepted: true, conversationId, messageId };
@@ -207,7 +207,7 @@ export async function processInboundMessage(payload: {
   chatId: number;
   messageId: string;
   source: string;
-  transport?: string; userId?:number; updateId?:number; jobRecordId?:string;
+  transport?: string; userId?:number; updateId?:number; messageDate?:number; jobRecordId?:string;
 }): Promise<void> {
   const { bale, setup } = await getSettings(true);
   if (!bale.token || setup.status !== "READY" || payload.source !== sha256(bale.token).slice(0, 24)) {
@@ -231,7 +231,9 @@ export async function processInboundMessage(payload: {
   let bridgeJobId:string|undefined;
   if(payload.transport==="teammanager") {
     if(!bridgeConfigured()||!payload.jobRecordId)throw new BridgeRejected("bridge_configuration_changed");
-    const receipt=await bridgeClient().reply({source:payload.source,chatId:payload.chatId,userId:payload.userId??0,updateId:payload.updateId??-1},userMessage.content);
+    let receipt;
+    try{receipt=await bridgeClient().reply({source:payload.source,chatId:payload.chatId,userId:payload.userId??0,updateId:payload.updateId??-1,messageDate:payload.messageDate},userMessage.content);}
+    catch(e){if(e instanceof BridgeChallengeAccepted)return;throw e;}
     bridgeJobId=receipt.jobId;reply=receipt.reply;failed=receipt.status==="failed";
   } else {
   if(bridgeConfigured())throw new BridgeRejected("bridge_legacy_job_requires_review");

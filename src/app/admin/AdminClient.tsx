@@ -291,7 +291,7 @@ function BaleTab({
   const [token, setToken] = useState("");
   const [mode, setMode] = useState<"webhook" | "polling">(status?.bale?.mode === "polling" ? "polling" : "webhook");
   const [busy, setBusy] = useState(false);
-  const [bridgeData,setBridgeData]=useState<{source:string|null;identities:{chat_id:string;display_name:string|null}[]}|null>(null);
+  const [bridgeData,setBridgeData]=useState<{source:string|null;identities:{chat_id:string;display_name:string|null;last_update:string|null}[]}|null>(null);
   const loadBridgeData=async()=>{try{const r=await fetch("/api/admin/bale/bridge-identities",{cache:"no-store"});const d=await r.json();if(!r.ok||!d.ok)throw Error("دریافت شناسه‌ها ناموفق بود");setBridgeData(d);}catch(e){notify("bad",e instanceof Error?e.message:"خطا");}};
 
   const [info, setInfo] = useState<{
@@ -386,7 +386,7 @@ function BaleTab({
           <div className="font-semibold">اتصال به تیم‌منیجر</div>
           <p className="text-[12.5px] text-stone">برای نگاشت خصوصی هر کاربر، شناسه بازو و گفتگو را در مدیریت دسترسی اعضای تیم‌منیجر ثبت کنید.</p>
           <button className="btn btn-ghost" onClick={loadBridgeData}>نمایش شناسه‌های اتصال</button>
-          {bridgeData&&<><div dir="ltr" className="break-all">{bridgeData.source||"—"}</div><ul>{bridgeData.identities.map(x=><li key={x.chat_id}>{x.display_name||"کاربر"}: <span dir="ltr">{x.chat_id}</span></li>)}</ul></>}
+          {bridgeData&&<><div dir="ltr" className="break-all">{bridgeData.source||"—"}</div><ul>{bridgeData.identities.map(x=><li key={x.chat_id}>{x.display_name||"کاربر"}: <span dir="ltr">{x.chat_id}</span>{x.last_update&&<> · آخرین update: <span dir="ltr">{x.last_update}</span></>}</li>)}</ul></>}
         </div>
         <div className="card p-5">
           <div className="micro text-stone">Webhook URL</div>

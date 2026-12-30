@@ -1,7 +1,8 @@
 /** Bale to TeamManager private queue, only explicit loopback service configuration. */
-export type BridgeIdentity = { source:string; chatId:number; userId:number; updateId:number };
+export type BridgeIdentity = { source:string; chatId:number; userId:number; updateId:number; messageDate?:number };
 export type BridgeReceipt = {jobId:string; status:"complete"|"failed"; reply:string};
 export class BridgePending extends Error {constructor(){super("teammanager_reply_pending");}}
+export class BridgeChallengeAccepted extends Error {constructor(){super("owner_challenge_verified");}}
 export class BridgeRejected extends Error {constructor(code:string){super(code);}}
 export function bridgeConfigured():boolean {
   return Boolean(process.env.BALE_TEAMMANAGER_BRIDGE_URL || process.env.BALE_TEAMMANAGER_BRIDGE_TOKEN);
@@ -35,7 +36,10 @@ export function bridgeClient(config={url:process.env.BALE_TEAMMANAGER_BRIDGE_URL
     const data=await call("/internal/bale/v1/health");
     return data.transport==="teammanager"&&data.ready===true;
   },async reply(i:BridgeIdentity,text:string):Promise<BridgeReceipt>{
-    const data=await call(identityPath(i)+"/send",new URLSearchParams({text}));
+    const form=new URLSearchParams({text});
+    if(Number.isSafeInteger(i.messageDate)&&Number(i.messageDate)>0)form.set("message_date",String(i.messageDate));
+    const data=await call(identityPath(i)+"/send",form);
+    if(data.challenge_verified===true)throw new BridgeChallengeAccepted();
     return read(i,String(data.job_id||""));
   },read};
 }

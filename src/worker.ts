@@ -59,7 +59,7 @@ async function handleJob(job: JobRow): Promise<void> {
         chatId: Number(payload.chatId ?? 0),
         messageId: String(payload.messageId ?? ""),
         source: String(payload.source ?? ""),
-        transport: String(payload.transport ?? ""),userId:Number(payload.userId),updateId:Number(payload.updateId),jobRecordId:job.id,
+        transport: String(payload.transport ?? ""),userId:Number(payload.userId),updateId:Number(payload.updateId),messageDate:Number(payload.messageDate),jobRecordId:job.id,
       });
       return;
     }
