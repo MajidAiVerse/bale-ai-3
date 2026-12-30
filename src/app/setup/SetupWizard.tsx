@@ -30,6 +30,7 @@ interface Status {
   };
   bale: {
     configured: boolean;
+    bridgeMode?:boolean; bridgeReady?:boolean;
     mode: string;
     botName?: string | null;
     botUsername?: string | null;
@@ -128,7 +129,7 @@ export default function SetupWizard({ adminExists }: { adminExists: boolean }) {
 
   const pre = status?.prerequisites;
   const readyFlags = [
-    { key: "ai", label: "موتور هوش مصنوعی", ok: Boolean(status?.ai?.configured), detail: status?.ai?.configured ? status.ai.model || "متصل" : "هوش مصنوعی هنوز تنظیم نشده است" },
+    { key:"ai",label:status?.bale?.bridgeMode?"تیم‌منیجر":"موتور هوش مصنوعی",ok:status?.bale?.bridgeMode?Boolean(status.bale.bridgeReady):Boolean(status?.ai?.configured), detail:status?.bale?.bridgeMode?(status.bale.bridgeReady?"اتصال داخلی تأیید شد":"اتصال داخلی برقرار نیست"):(status?.ai?.configured?status.ai.model||"متصل":"هوش مصنوعی هنوز تنظیم نشده است") },
     { key: "bale", label: "اتصال به بله", ok: Boolean(status?.bale?.configured), detail: status?.bale?.configured ? `@${status.bale.botUsername || "—"}` : "توکن بازو ثبت نشده" },
     { key: "webhook", label: "وب‌هوک", ok: status?.webhook?.state === "active" || status?.bale?.mode === "polling", detail: status?.bale?.mode === "polling" ? "حالت Long Polling" : status?.webhook?.state === "active" ? "فعال" : "ثبت نشده" },
     { key: "worker", label: "کارگر پردازش", ok: Boolean(pre?.worker.ok), detail: pre?.worker.ok ? "سالم" : "در حال اجرا نیست" },
@@ -264,8 +265,10 @@ export default function SetupWizard({ adminExists }: { adminExists: boolean }) {
           {step === 3 ? (
             <section className="rise space-y-5">
               <h1 className="text-2xl">موتور پاسخ‌گویی</h1>
+              {status?.bale?.bridgeMode&&<div className="card p-5 space-y-3"><strong>اتصال به تیم‌منیجر</strong><p>برای بله نیازی به کلید مدل جداگانه نیست.</p><button className="btn btn-primary" disabled={busy} onClick={()=>run(async()=>{const r=await api("test-teammanager-bridge");await load();if(!r.ok)throw Error(r.error);setStep(4);})}>آزمایش اتصال داخلی و ادامه</button></div>}
+
               <Notice tone="warn">
-                توکن بازو پیام‌ها را منتقل می‌کند؛ برای تولید پاسخ هوشمند، تنظیمات AI نیز لازم است.
+                {status?.bale?.bridgeMode?"پاسخ پیام‌های بله از تیم‌منیجر دریافت می‌شود. کلید AI جداگانه فقط برای وب‌چت اختیاری است.":"توکن بازو پیام‌ها را منتقل می‌کند؛ برای تولید پاسخ هوشمند، تنظیمات AI نیز لازم است."}
               </Notice>
               <div className="card space-y-4 p-5">
                 <Field
@@ -360,7 +363,7 @@ export default function SetupWizard({ adminExists }: { adminExists: boolean }) {
             <section className="rise space-y-5">
               <h1 className="text-2xl">اتصال به پیام‌رسان بله</h1>
               <Notice tone="idle">
-                توکن بازو پیام‌ها را منتقل می‌کند؛ برای تولید پاسخ هوشمند، تنظیمات AI نیز لازم است.
+                {status?.bale?.bridgeMode?"پاسخ پیام‌های بله از تیم‌منیجر دریافت می‌شود. کلید AI جداگانه فقط برای وب‌چت اختیاری است.":"توکن بازو پیام‌ها را منتقل می‌کند؛ برای تولید پاسخ هوشمند، تنظیمات AI نیز لازم است."}
               </Notice>
 
               <div className="card space-y-4 p-5">

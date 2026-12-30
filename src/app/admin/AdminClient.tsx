@@ -77,7 +77,8 @@ function Dashboard({
 }) {
   const pre = status?.prerequisites;
   const rows = [
-    { label: "موتور هوش مصنوعی", ok: Boolean(status?.ai?.configured), detail: status?.ai?.configured ? status?.ai.model || "متصل" : "هوش مصنوعی هنوز تنظیم نشده است", go: "ai" as Tab },
+    ...(status?.bale?.bridgeMode?[{label:"تیم‌منیجر (بله)",ok:Boolean(status.bale.bridgeReady),detail:status.bale.bridgeReady?"متصل":"قطع",go:"bale" as Tab}]:[]),
+    { label: status?.bale?.bridgeMode?"هوش مصنوعی وب‌چت (اختیاری)":"موتور هوش مصنوعی", ok: Boolean(status?.ai?.configured), detail: status?.ai?.configured ? status?.ai.model || "متصل" : "هوش مصنوعی هنوز تنظیم نشده است", go: "ai" as Tab },
     { label: "اتصال بله", ok: Boolean(status?.bale?.configured), detail: status?.bale?.configured ? `@${status?.bale.botUsername || "—"}` : "توکن بازو ثبت نشده", go: "bale" as Tab },
     { label: "وب‌هوک", ok: status?.webhook?.state === "active" || status?.bale?.mode === "polling", detail: status?.bale?.mode === "polling" ? "حالت Long Polling" : status?.webhook?.state === "active" ? "فعال" : "ثبت نشده", go: "bale" as Tab },
     { label: "کارگر پردازش", ok: Boolean(pre?.worker.ok), detail: pre?.worker.ok ? `${pre.worker.mode} · ${pre.worker.ageSeconds} ثانیه پیش` : "در حال اجرا نیست", go: "jobs" as Tab },
@@ -290,6 +291,9 @@ function BaleTab({
   const [token, setToken] = useState("");
   const [mode, setMode] = useState<"webhook" | "polling">(status?.bale?.mode === "polling" ? "polling" : "webhook");
   const [busy, setBusy] = useState(false);
+  const [bridgeData,setBridgeData]=useState<{source:string|null;identities:{chat_id:string;display_name:string|null}[]}|null>(null);
+  const loadBridgeData=async()=>{try{const r=await fetch("/api/admin/bale/bridge-identities",{cache:"no-store"});const d=await r.json();if(!r.ok||!d.ok)throw Error("دریافت شناسه‌ها ناموفق بود");setBridgeData(d);}catch(e){notify("bad",e instanceof Error?e.message:"خطا");}};
+
   const [info, setInfo] = useState<{
     bot?: { name?: string | null; username?: string | null };
     webhook?: { url: string | null; active: boolean; live?: string | null };
@@ -378,6 +382,12 @@ function BaleTab({
           </div>
         </div>
 
+        <div className="card space-y-3 p-5">
+          <div className="font-semibold">اتصال به تیم‌منیجر</div>
+          <p className="text-[12.5px] text-stone">برای نگاشت خصوصی هر کاربر، شناسه بازو و گفتگو را در مدیریت دسترسی اعضای تیم‌منیجر ثبت کنید.</p>
+          <button className="btn btn-ghost" onClick={loadBridgeData}>نمایش شناسه‌های اتصال</button>
+          {bridgeData&&<><div dir="ltr" className="break-all">{bridgeData.source||"—"}</div><ul>{bridgeData.identities.map(x=><li key={x.chat_id}>{x.display_name||"کاربر"}: <span dir="ltr">{x.chat_id}</span></li>)}</ul></>}
+        </div>
         <div className="card p-5">
           <div className="micro text-stone">Webhook URL</div>
           <div className="mt-1 break-all text-[12.5px]" dir="ltr">

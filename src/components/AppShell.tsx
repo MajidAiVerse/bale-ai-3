@@ -18,6 +18,7 @@ export interface SystemStatus {
   ai?: { configured: boolean; model?: string | null };
   bale?: {
     configured: boolean;
+    bridgeMode?:boolean; bridgeReady?:boolean;
     botUsername?: string | null;
     botName?: string | null;
     mode?: string;
@@ -163,6 +164,7 @@ export default function AppShell({
         ) : status ? (
           <>
             <Lamp label="هوش مصنوعی" ok={Boolean(status.ai?.configured)} detail={status.ai?.configured ? "متصل" : "تنظیم نشده"} />
+            {status.bale?.bridgeMode&&<Lamp label="تیم‌منیجر (بله)" ok={Boolean(status.bale.bridgeReady)} detail={status.bale.bridgeReady?"متصل":"قطع"} />}
             <Lamp label="بازوی بله" ok={Boolean(status.bale?.configured)} detail={status.bale?.configured ? "متصل" : "تنظیم نشده"} />
             <Lamp
               label="وب‌هوک"

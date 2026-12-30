@@ -134,3 +134,9 @@ export async function jobStats(): Promise<Record<string, number>> {
   for (const row of res.rows) out[row.status] = Number(row.count);
   return out;
 }
+
+/** A queued TeamManager turn is not a failed attempt; retain original job and identity. */
+export async function deferBridgeJob(job:JobRow):Promise<void>{
+  if(Date.now()-new Date(job.createdAt).getTime()>24*3600*1000){await failJob({...job,attempts:job.maxAttempts},"bridge_reply_expired_review");return;}
+  await pool.query("update job_records set status='PENDING', attempts=greatest(0,attempts-1), run_at=now()+interval '10 seconds', locked_at=null, locked_by=null, updated_at=now() where id=$1 and status='ACTIVE' and locked_by=$2",[job.id,job.lockedBy]);
+}

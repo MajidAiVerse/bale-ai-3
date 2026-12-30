@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm";
+import { sql, and, eq } from "drizzle-orm";
 import { db, pool } from "@/db";
 import {
   messages,
@@ -33,6 +33,7 @@ export async function nextPollOffset(): Promise<number> {
   return max ? Number(max) + 1 : 0;
 }
 
+import { bridgeConfigured, bridgeClient, BridgeRejected } from "@/modules/bale/teammanager-bridge";
 export interface InboundResult {
   accepted: boolean;
   conversationId?: string;
@@ -60,9 +61,14 @@ export async function ingestUpdate(update: BaleUpdate): Promise<InboundResult> {
     }
     const msg = update.message ?? update.edited_message;
     const chatId = msg?.chat?.id;
-    if (!msg || typeof msg.text !== "string" || !msg.text.trim() || !Number.isSafeInteger(chatId)) {
+    if (!msg || typeof msg.text !== "string" || !msg.text.trim() || typeof chatId!=="number" || !Number.isSafeInteger(chatId)) {
       await client.query("commit");
       return { accepted: false, ignoredReason: "invalid_or_non_text" };
+    }
+    const teammanager = bridgeConfigured();
+    if (teammanager && (msg.chat.type !== "private" || msg.from?.id !== chatId || msg.from?.is_bot === true || chatId <= 0 || !Number.isSafeInteger(update.update_id))) {
+      await client.query("commit");
+      return { accepted: false, ignoredReason: "bridge_private_identity_required" };
     }
     const content = msg.text.slice(0, 8000);
     const conv = await client.query<{ id: string }>(
@@ -91,7 +97,7 @@ export async function ingestUpdate(update: BaleUpdate): Promise<InboundResult> {
     await client.query(
       `insert into job_records (type, payload, conversation_id)
        values ('bale.inbound', $1::jsonb, $2)`,
-      [JSON.stringify({ conversationId, chatId, messageId, source }), conversationId],
+      [JSON.stringify({ conversationId, chatId, messageId, source, transport: teammanager ? "teammanager" : "native", userId:msg.from?.id, updateId:update.update_id }), conversationId],
     );
     await client.query("commit");
     return { accepted: true, conversationId, messageId };
@@ -139,8 +145,10 @@ export async function drainOutbox(limit = 20): Promise<OutboundResult> {
     content: string;
     attempts: number;
     external_key: string | null;
+    bridge_payload: Record<string,unknown>|null;
   }>(
-    `select o.id, o.chat_id::text as chat_id, o.content, o.attempts, c.external_key
+    `select o.id, o.chat_id::text as chat_id, o.content, o.attempts, c.external_key,
+       (select j.payload from job_records j where j.conversation_id=o.conversation_id and 'reply:'||(j.payload->>'messageId')=o.dedupe_key limit 1) bridge_payload
      from outbox_messages o join conversations c on c.id=o.conversation_id
      where o.status in ('QUEUED','RETRYING') and o.chat_id is not null
      order by o.created_at asc limit $1`,
@@ -162,6 +170,12 @@ export async function drainOutbox(limit = 20): Promise<OutboundResult> {
       const chunks = splitMessage(row.content, BALE_MAX_MESSAGE_LENGTH);
       for (const chunk of chunks) {
         await takeToken(bale.sendRatePerSecond, bale.sendBurst);
+        if(row.bridge_payload?.transport==="teammanager") {
+          if(!bridgeConfigured())throw new BridgeRejected("bridge_configuration_changed");
+          const q=row.bridge_payload;
+          const receipt=await bridgeClient().read({source:String(q.source),chatId,userId:Number(q.userId),updateId:Number(q.updateId)},String(q.bridgeJobId||""));
+          if(receipt.reply!==row.content)throw new BridgeRejected("bridge_reply_changed");
+        } else if(bridgeConfigured())throw new BridgeRejected("bridge_legacy_outbound_requires_review");
         await client.sendMessage(chatId, chunk);
         sentChunks += 1;
       }
@@ -193,6 +207,7 @@ export async function processInboundMessage(payload: {
   chatId: number;
   messageId: string;
   source: string;
+  transport?: string; userId?:number; updateId?:number; jobRecordId?:string;
 }): Promise<void> {
   const { bale, setup } = await getSettings(true);
   if (!bale.token || setup.status !== "READY" || payload.source !== sha256(bale.token).slice(0, 24)) {
@@ -213,12 +228,20 @@ export async function processInboundMessage(payload: {
   await client.sendChatAction(payload.chatId, "typing").catch(() => undefined);
   let reply: string;
   let failed = false;
+  let bridgeJobId:string|undefined;
+  if(payload.transport==="teammanager") {
+    if(!bridgeConfigured()||!payload.jobRecordId)throw new BridgeRejected("bridge_configuration_changed");
+    const receipt=await bridgeClient().reply({source:payload.source,chatId:payload.chatId,userId:payload.userId??0,updateId:payload.updateId??-1},userMessage.content);
+    bridgeJobId=receipt.jobId;reply=receipt.reply;failed=receipt.status==="failed";
+  } else {
+  if(bridgeConfigured())throw new BridgeRejected("bridge_legacy_job_requires_review");
   try {
     reply = await orchestrator.generateReply(payload.conversationId, userMessage.content, undefined, userMessage.createdAt);
   } catch (err) {
     failed = true;
     reply = userFacingAiError(err);
     logger.error("inbound_ai_failed", { error: reply });
+  }
   }
   // No placeholder can reach the outbound sender; history and outbox commit together.
   await db.transaction(async (tx) => {
@@ -227,6 +250,7 @@ export async function processInboundMessage(payload: {
       content: reply, status: "QUEUED", dedupeKey,
     }).onConflictDoNothing({ target: outboxMessages.dedupeKey }).returning({ id: outboxMessages.id });
     if (!out) return;
+    if(bridgeJobId) await tx.execute(sql`update job_records set payload=payload||jsonb_build_object('bridgeJobId',${bridgeJobId}::text) where id=${payload.jobRecordId}::uuid`);
     await tx.insert(messages).values({
       conversationId: payload.conversationId, channel: "bale", direction: "out",
       status: failed ? "FAILED" : "QUEUED", content: reply, providerMessageId: out.id,

@@ -15,6 +15,7 @@ import {
   claimNext,
   completeJob,
   failJob,
+  deferBridgeJob,
   reclaimStaleJobs,
   type JobRow,
 } from "@/modules/jobs/queue";
@@ -25,6 +26,7 @@ import {
   nextPollOffset,
   processInboundMessage,
 } from "@/modules/bale/integration";
+import { BridgePending, BridgeRejected } from "@/modules/bale/teammanager-bridge";
 import { orchestrator } from "@/modules/ai/orchestrator";
 import { getSettings, invalidateSettings } from "@/lib/settings";
 import { getRedis, SETTINGS_CHANNEL } from "@/lib/redis";
@@ -57,6 +59,7 @@ async function handleJob(job: JobRow): Promise<void> {
         chatId: Number(payload.chatId ?? 0),
         messageId: String(payload.messageId ?? ""),
         source: String(payload.source ?? ""),
+        transport: String(payload.transport ?? ""),userId:Number(payload.userId),updateId:Number(payload.updateId),jobRecordId:job.id,
       });
       return;
     }
@@ -123,6 +126,8 @@ async function tick(): Promise<void> {
       await completeJob(job.id);
       handled += 1;
     } catch (err) {
+      if(err instanceof BridgePending){await deferBridgeJob(job);continue;}
+      if(err instanceof BridgeRejected){await failJob({...job,attempts:job.maxAttempts},err.message);continue;}
       const message = err instanceof Error ? err.message : String(err);
       await failJob(job, message);
       logger.error("job_failed", { jobId: job.id, type: job.type, error: message.slice(0, 300) });

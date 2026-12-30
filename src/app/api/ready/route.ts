@@ -1,3 +1,4 @@
+import { bridgeConfigured, bridgeHealth } from "@/modules/bale/teammanager-bridge";
 import { NextRequest } from "next/server";
 import { pool } from "@/db";
 import { getSettings } from "@/lib/settings";
@@ -19,12 +20,14 @@ export async function GET(_req: NextRequest): Promise<Response> {
   }
   try {
     const s = await getSettings();
-    if (!s.ai.configured) reasons.push("ai_not_configured");
+    const bridgeMode=bridgeConfigured();
+    if(bridgeMode){if(!(await bridgeHealth(true)))reasons.push("teammanager_bridge_unavailable");}
+    else if (!s.ai.configured) reasons.push("ai_not_configured");
     if (!s.bale.configured) reasons.push("bale_not_configured");
     const beat = await pool.query("select 1 from worker_heartbeats where id=1 and last_beat_at > now() - interval '45 seconds'");
     if (!beat.rowCount) reasons.push("worker_unavailable");
     if (s.setup.status !== "READY") reasons.push(`setup_${s.setup.status.toLowerCase()}`);
-    if (!(await orchestrator.isConfigured())) reasons.push("orchestrator");
+    if (!bridgeMode && !(await orchestrator.isConfigured())) reasons.push("orchestrator");
   } catch {
     reasons.push("settings");
   }

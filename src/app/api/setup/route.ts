@@ -1,3 +1,4 @@
+import { bridgeConfigured, bridgeHealth } from "@/modules/bale/teammanager-bridge";
 import { NextRequest } from "next/server";
 import { z } from "zod";
 import { eq, sql } from "drizzle-orm";
@@ -103,9 +104,11 @@ async function fullStatus(req: NextRequest) {
     }
   }
 
+  const bridgeMode=bridgeConfigured();
+  const bridgeReady=bridgeMode&&await bridgeHealth();
   const ready =
     setup.status === "READY" &&
-    settings.ai.configured &&
+    (bridgeMode ? bridgeReady : settings.ai.configured) &&
     settings.bale.configured &&
     pre.database.ok &&
     pre.worker.ok;
@@ -130,6 +133,7 @@ async function fullStatus(req: NextRequest) {
     },
     bale: {
       configured: settings.bale.configured,
+      bridgeMode, bridgeReady,
       botName: settings.bale.botName,
       botUsername: settings.bale.botUsername,
       mode: settings.bale.mode,
@@ -210,20 +214,23 @@ async function activate(req: NextRequest): Promise<StepResult> {
     detail: pre.database.label,
   });
   steps.push({ key: "worker", label: "Worker", ok: pre.worker.ok, detail: pre.worker.ok ? "فعال است" : "در حال اجرا نیست" });
+  const bridgeMode=bridgeConfigured();
+  const bridgeReady=bridgeMode&&await bridgeHealth(true);
+  const engineReady=bridgeMode?bridgeReady:settings.ai.configured;
   steps.push({
     key: "ai",
-    label: "موتور هوش مصنوعی",
-    ok: settings.ai.configured,
-    detail: settings.ai.configured ? `متصل به ${settings.ai.model}` : "هوش مصنوعی هنوز تنظیم نشده است",
+    label: bridgeMode?"اتصال تیم‌منیجر":"موتور هوش مصنوعی",
+    ok: engineReady,
+    detail: bridgeMode?(bridgeReady?"اتصال داخلی تأیید شد":"اتصال داخلی تیم‌منیجر برقرار نیست"):(settings.ai.configured ? `متصل به ${settings.ai.model}` : "هوش مصنوعی هنوز تنظیم نشده است"),
   });
 
-  if (!settings.ai.configured || !settings.bale.configured) {
+  if (!engineReady || !settings.bale.configured) {
     await setSetupStatus("PENDING");
     return {
       ok: false,
       steps,
-      error: !settings.ai.configured
-        ? "هوش مصنوعی هنوز تنظیم نشده است؛ بخش «موتور پاسخ‌گویی» را کامل کنید."
+      error: !engineReady
+        ? (bridgeMode?"اتصال داخلی تیم‌منیجر برقرار نیست.":"هوش مصنوعی هنوز تنظیم نشده است؛ بخش «موتور پاسخ‌گویی» را کامل کنید.")
         : "اتصال به بله برقرار نشده است؛ توکن بازو را وارد و آزمایش کنید.",
     };
   }
@@ -238,10 +245,12 @@ async function activate(req: NextRequest): Promise<StepResult> {
     await setSetupStatus("DEGRADED");
     return { ok: false, steps, error: "پایگاه داده یا Worker آماده نیست." };
   }
+  if(!bridgeMode){
   const aiTest = await orchestrator.testConnection();
   if (!aiTest.ok) {
     await setSetupStatus("DEGRADED");
     return { ok: false, steps, error: aiTest.error || "ارتباط با هوش مصنوعی برقرار نشد." };
+  }
   }
 
   // 1) getMe
@@ -396,6 +405,10 @@ export const POST = withRoute(async (req: NextRequest) => {
       return json({ ok: true, status: await fullStatus(req) });
     }
 
+    case "test-teammanager-bridge": {
+      const ok=bridgeConfigured()&&await bridgeHealth(true);
+      return json({ok,error:ok?undefined:"اتصال داخلی تیم‌منیجر برقرار نیست."});
+    }
     case "test-ai": {
       const result = await orchestrator.testConnection();
       return json(result);

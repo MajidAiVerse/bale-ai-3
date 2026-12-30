@@ -1,3 +1,4 @@
+import { bridgeConfigured, bridgeHealth } from "@/modules/bale/teammanager-bridge";
 import { NextRequest } from "next/server";
 import { pool } from "@/db";
 import { redisPing } from "@/lib/redis";
@@ -50,6 +51,7 @@ export async function GET(_req: NextRequest): Promise<Response> {
     settingsOk = true;
     checks.ai = { ok: s.ai.configured, detail: s.ai.configured ? "configured" : "not configured" };
     checks.bale = { ok: s.bale.configured, detail: s.bale.configured ? "configured" : "not configured" };
+    if(bridgeConfigured())checks.teammanager={ok:await bridgeHealth(),detail:"local transport only"};
     checks.setup = { ok: s.setup.status === "READY", detail: s.setup.status };
   } catch {
     checks.settings = { ok: false };
